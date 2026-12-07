@@ -134,7 +134,6 @@
           </div>
         </div>
 
-        <!-- Faixa de meses rápidos -->
         <div id="barraMesesRapidos" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
       </section>
       
@@ -346,7 +345,10 @@
 
       <div class="p-5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
         <span id="resumoSelecaoFatura" class="text-xs text-slate-400">0 itens selecionados</span>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <button type="button" onclick="desmarcarCreditosFatura()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 cursor-pointer">
+            Desmarcar Créditos/Estornos
+          </button>
           <button type="button" onclick="fecharModalFatura()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm text-slate-300 cursor-pointer">
             Cancelar
           </button>
@@ -713,6 +715,15 @@
     function alternarItemFatura(idx, marcado) {
       itensFaturaPreview[idx].selecionado = marcado;
       atualizarResumoSelecaoFatura();
+    }
+
+    function desmarcarCreditosFatura() {
+      itensFaturaPreview.forEach((item) => {
+        if (item.tipo === 'entrada' || /cr[eé]dito|estorno/i.test(item.descricao)) {
+          item.selecionado = false;
+        }
+      });
+      abrirModalFatura();
     }
 
     function atualizarResumoSelecaoFatura() {
