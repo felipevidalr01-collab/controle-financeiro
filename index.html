@@ -79,10 +79,10 @@
         <div class="flex items-center gap-2 sm:gap-3">
           <input type="month" id="filtroMes" class="bg-slate-800 border border-slate-700 text-sm rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
 
-          <!-- Input oculto para PDF do Bradesco -->
+          <!-- Input oculto para PDF da fatura -->
           <input type="file" id="inputPdfFatura" accept="application/pdf" class="hidden">
           <button onclick="document.getElementById('inputPdfFatura').click()" id="btnImportarPdf"
-            class="bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 text-sm font-medium px-3 py-2 rounded-lg flex items-center gap-2 transition cursor-pointer" title="Importar PDF Fatura Bradesco">
+            class="bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 text-sm font-medium px-3 py-2 rounded-lg flex items-center gap-2 transition cursor-pointer" title="Importar PDF da Fatura">
             <i data-lucide="file-up" class="w-4 h-4"></i>
             <span class="hidden sm:inline">Importar PDF</span>
           </button>
@@ -270,7 +270,7 @@
         <div>
           <h3 class="text-lg font-bold flex items-center gap-2">
             <i data-lucide="file-text" class="w-5 h-5 text-purple-400"></i>
-            Conferir Lançamentos da Fatura (Bradesco)
+            Conferir Lançamentos da Fatura
           </h3>
           <p class="text-xs text-slate-400 mt-0.5">
             Revise os itens encontrados no PDF e escolha quais deseja salvar no seu histórico.
@@ -471,7 +471,7 @@
       }
     }
 
-    // ==================== IMPORTAÇÃO DE PDF (BRADESCO) ====================
+    // ==================== IMPORTAÇÃO DE PDF ====================
     async function extrairTextoPdfNoNavegador(file) {
       const arrayBuffer = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
@@ -481,7 +481,6 @@
         const page = await pdf.getPage(pageNum);
         const content = await page.getTextContent();
 
-        // Agrupa itens por coordenada Y aproximada para reconstruir linhas da fatura
         const linhasPorY = new Map();
         for (const item of content.items) {
           if (!item.str || !item.str.trim()) continue;
