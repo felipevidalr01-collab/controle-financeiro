@@ -10,8 +10,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Ícones Lucide -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Cliente oficial Supabase -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     body { font-family: 'Inter', sans-serif; }
@@ -256,21 +254,18 @@
   </div>
 
   <script>
-    const SUPABASE_URL = 'https://vxsatdkpbdjrbgxfuwoh.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_ubPeiqzv1sneCPvFGiEnEA_aTjFiw9t';
-
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     lucide.createIcons();
 
     let transacoes = [];
     let chartInstance = null;
     let modoCadastro = false;
+    let sessaoAtual = JSON.parse(sessionStorage.getItem('financas_sessao') || 'null');
 
     const hoje = new Date();
     document.getElementById('filtroMes').value = hoje.toISOString().slice(0, 7);
     document.getElementById('data').value = hoje.toISOString().slice(0, 10);
 
-    // ==================== CONTROLE DE AUTENTICAÇÃO ====================
+    // ==================== CONTROLE DE AUTENTICAÇÃO VIA API ====================
     const telaAuth = document.getElementById('telaAuth');
     const telaApp = document.getElementById('telaApp');
     const authMensagem = document.getElementById('authMensagem');
@@ -283,6 +278,33 @@
           : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
       }`;
       authMensagem.classList.remove('hidden');
+    }
+
+    function atualizarEstadoTela() {
+      if (sessaoAtual && sessaoAtual.access_token) {
+        telaAuth.classList.add('hidden');
+        telaApp.classList.remove('hidden');
+        document.getElementById('emailUsuarioLogado').textContent = sessaoAtual.user?.email || '';
+        carregarTransacoesDoBanco();
+      } else {
+        telaApp.classList.add('hidden');
+        telaAuth.classList.remove('hidden');
+      }
+      lucide.createIcons();
+    }
+
+    function salvarSessao(dados) {
+      if (dados && dados.session && dados.session.access_token) {
+        sessaoAtual = {
+          access_token: dados.session.access_token,
+          user: dados.user || dados.session.user
+        };
+        sessionStorage.setItem('financas_sessao', JSON.stringify(sessaoAtual));
+      } else {
+        sessaoAtual = null;
+        sessionStorage.removeItem('financas_sessao');
+      }
+      atualizarEstadoTela();
     }
 
     document.getElementById('btnAlternarAuth').addEventListener('click', () => {
@@ -308,13 +330,25 @@
       authMensagem.classList.add('hidden');
 
       try {
-        if (modoCadastro) {
-          const { data, error } = await sb.auth.signUp({ email, password });
-          if (error) throw error;
-          mostrarMensagemAuth('Conta criada com sucesso! Entrando...', false);
+        const resp = await fetch('/api/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            acao: modoCadastro ? 'cadastro' : 'login',
+            email,
+            password
+          })
+        });
+
+        const json = await resp.json();
+        if (!resp.ok) throw new Error(json.error || 'Erro ao autenticar');
+
+        if (json.session) {
+          salvarSessao(json);
         } else {
-          const { data, error } = await sb.auth.signInWithPassword({ email, password });
-          if (error) throw error;
+          mostrarMensagemAuth('Conta criada! Agora faça login.', false);
+          modoCadastro = false;
+          document.getElementById('btnAuthSubmit').textContent = 'Entrar';
         }
       } catch (err) {
         mostrarMensagemAuth(err.message || 'Erro ao autenticar. Verifique e-mail e senha.');
@@ -324,44 +358,38 @@
       }
     });
 
-    async function fazerLogout() {
-      await sb.auth.signOut();
+    function fazerLogout() {
       transacoes = [];
+      salvarSessao(null);
     }
 
-    // Monitora estado do login automaticamente
-    sb.auth.onAuthStateChange((event, session) => {
-      if (session && session.user) {
-        telaAuth.classList.add('hidden');
-        telaApp.classList.remove('hidden');
-        document.getElementById('emailUsuarioLogado').textContent = session.user.email;
-        carregarTransacoesDoBanco();
-      } else {
-        telaApp.classList.add('hidden');
-        telaAuth.classList.remove('hidden');
-      }
-      lucide.createIcons();
-    });
-
-    // ==================== OPERAÇÕES NO BANCO (SUPABASE) ====================
+    // ==================== OPERAÇÕES NO BACKEND (/api/transacoes) ====================
     async function carregarTransacoesDoBanco() {
+      if (!sessaoAtual?.access_token) return;
       const statusSync = document.getElementById('statusSync');
       statusSync.classList.remove('hidden');
 
-      const { data, error } = await sb
-        .from('transacoes')
-        .select('*')
-        .order('data', { ascending: false });
+      try {
+        const resp = await fetch('/api/transacoes', {
+          headers: { Authorization: `Bearer ${sessaoAtual.access_token}` }
+        });
 
-      statusSync.classList.add('hidden');
+        if (resp.status === 401) {
+          fazerLogout();
+          mostrarMensagemAuth('Sua sessão expirou. Faça login novamente.');
+          return;
+        }
 
-      if (error) {
-        alert('Erro ao carregar dados: ' + error.message);
-        return;
+        const json = await resp.json();
+        if (!resp.ok) throw new Error(json.error || 'Erro ao carregar dados');
+
+        transacoes = json.data || [];
+        atualizarTela();
+      } catch (err) {
+        alert('Erro ao carregar dados: ' + err.message);
+      } finally {
+        statusSync.classList.add('hidden');
       }
-
-      transacoes = data || [];
-      atualizarTela();
     }
 
     // ==================== CONTROLES DE INTERFACE ====================
@@ -518,9 +546,11 @@
       });
     }
 
-    // Salvar novas transações no Supabase
+    // Salvar novas transações via /api/transacoes
     document.getElementById('formTransacao').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!sessaoAtual?.access_token) return;
+
       const btn = document.getElementById('btnSalvarTransacao');
       btn.disabled = true;
       btn.textContent = 'Salvando na nuvem...';
@@ -564,48 +594,64 @@
         });
       }
 
-      const { error } = await sb.from('transacoes').insert(novosRegistros);
+      try {
+        const resp = await fetch('/api/transacoes', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${sessaoAtual.access_token}`
+          },
+          body: JSON.stringify({ registros: novosRegistros })
+        });
 
-      btn.disabled = false;
-      btn.textContent = 'Adicionar Movimentação';
+        const json = await resp.json();
+        if (!resp.ok) throw new Error(json.error || 'Erro ao salvar');
 
-      if (error) {
-        alert('Erro ao salvar: ' + error.message);
-        return;
+        document.getElementById('filtroMes').value = dataInicial.slice(0, 7);
+        document.getElementById('descricao').value = '';
+        document.getElementById('valor').value = '';
+        document.getElementById('parcelas').value = '1';
+
+        await carregarTransacoesDoBanco();
+      } catch (err) {
+        alert('Erro ao salvar: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Adicionar Movimentação';
       }
-
-      document.getElementById('filtroMes').value = dataInicial.slice(0, 7);
-      document.getElementById('descricao').value = '';
-      document.getElementById('valor').value = '';
-      document.getElementById('parcelas').value = '1';
-
-      await carregarTransacoesDoBanco();
     });
 
-    // Excluir registro(s) no Supabase
+    // Excluir registro(s) via /api/transacoes
     async function removerTransacao(id) {
+      if (!sessaoAtual?.access_token) return;
       const alvo = transacoes.find(t => t.id === id);
       if (!alvo) return;
 
-      let query = sb.from('transacoes').delete();
+      let url = `/api/transacoes?id=${encodeURIComponent(id)}`;
 
       if (alvo.grupo_id) {
         const apagarTodas = confirm(
           `Esta compra faz parte de um parcelamento (${alvo.parcela_atual}/${alvo.total_parcelas}).\n\n` +
           `Clique em OK para excluir TODAS as parcelas ou CANCELAR para excluir apenas esta parcela.`
         );
-        query = apagarTodas ? query.eq('grupo_id', alvo.grupo_id) : query.eq('id', id);
-      } else {
-        query = query.eq('id', id);
+        if (apagarTodas) {
+          url = `/api/transacoes?grupoId=${encodeURIComponent(alvo.grupo_id)}`;
+        }
       }
 
-      const { error } = await query;
-      if (error) {
-        alert('Erro ao excluir: ' + error.message);
-        return;
-      }
+      try {
+        const resp = await fetch(url, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${sessaoAtual.access_token}` }
+        });
 
-      await carregarTransacoesDoBanco();
+        const json = await resp.json();
+        if (!resp.ok) throw new Error(json.error || 'Erro ao excluir');
+
+        await carregarTransacoesDoBanco();
+      } catch (err) {
+        alert('Erro ao excluir: ' + err.message);
+      }
     }
 
     function exportarCSV() {
@@ -624,6 +670,9 @@
     }
 
     document.getElementById('filtroMes').addEventListener('change', atualizarTela);
+
+    // Inicializa verificando se já existe sessão ativa
+    atualizarEstadoTela();
   </script>
 </body>
 </html>
