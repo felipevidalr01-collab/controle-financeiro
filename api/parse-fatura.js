@@ -130,19 +130,22 @@ function parseFaturaGenerico(textoBruto) {
     const descricaoFinal = limparDescricao(descBruta);
     if (!descricaoFinal || descricaoFinal.length < 3) continue;
 
+    const pareceCredito =
+      parsed.ehNegativo || /\b(estorno|cr[eé]dito|credito|devolu[cç][aã]o|reembolso)\b/i.test(linha);
+
     const dataISO = `${ano}-${mes}-${dia}`;
-    const chave = `${dataISO}|${descricaoFinal.toLowerCase()}|${parsed.valor.toFixed(2)}|${parsed.ehNegativo ? 'neg' : 'pos'}`;
+    const chave = `${dataISO}|${descricaoFinal.toLowerCase()}|${parsed.valor.toFixed(2)}|${pareceCredito ? 'cred' : 'deb'}`;
 
     const count = ocorrencias.get(chave) || 0;
     ocorrencias.set(chave, count + 1);
     if (count > 0) continue;
 
     itens.push({
-      selecionado: true,
+      selecionado: !pareceCredito,
       data: dataISO,
-      descricao: parsed.ehNegativo ? `${descricaoFinal} (Crédito/Estorno)` : descricaoFinal,
+      descricao: pareceCredito ? `${descricaoFinal} (Crédito/Estorno)` : descricaoFinal,
       valor: parsed.valor,
-      tipo: parsed.ehNegativo ? 'entrada' : 'saida',
+      tipo: pareceCredito ? 'entrada' : 'saida',
       forma_pagamento: 'credito',
       parcela_atual: parcelaAtual,
       total_parcelas: totalParcelas,
