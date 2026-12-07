@@ -138,11 +138,11 @@ function parseFaturaGenerico(textoBruto) {
     if (count > 0) continue;
 
     itens.push({
-      selecionado: !parsed.ehNegativo,
+      selecionado: true,
       data: dataISO,
-      descricao: parsed.ehNegativo ? `${descricaoFinal} (Estorno)` : descricaoFinal,
+      descricao: parsed.ehNegativo ? `${descricaoFinal} (Crédito/Estorno)` : descricaoFinal,
       valor: parsed.valor,
-      tipo: 'saida',
+      tipo: parsed.ehNegativo ? 'entrada' : 'saida',
       forma_pagamento: 'credito',
       parcela_atual: parcelaAtual,
       total_parcelas: totalParcelas,
