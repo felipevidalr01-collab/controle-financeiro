@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Controle Financeiro</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js para gráficos -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Ícones Lucide -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+
+  <!-- Navbar -->
+  <header class="border-b border-slate-800 bg-slate-900/50 backdrop-blur-md sticky top-0 z-10">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-2">
+        <div class="bg-emerald-500/10 p-2 rounded-lg border border-emerald-500/20">
+          <i data-lucide="wallet" class="w-6 h-6 text-emerald-400"></i>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight">Finanças<span class="text-emerald-400">.app</span></h1>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <input type="month" id="filtroMes" class="bg-slate-800 border border-slate-700 text-sm rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
+        <button onclick="exportarCSV()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium px-3 py-2 rounded-lg border border-slate-700 flex items-center gap-2 transition">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Exportar</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-8 space-y-8">
+    
+    <!-- Cards de Resumo -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
+        <div class="flex items-center justify-between text-slate-400 mb-2">
+          <span class="text-sm font-medium">Entradas</span>
+          <i data-lucide="arrow-up-circle" class="w-5 h-5 text-emerald-400"></i>
+        </div>
+        <p id="totalEntradas" class="text-2xl font-bold text-emerald-400">R$ 0,00</p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
+        <div class="flex items-center justify-between text-slate-400 mb-2">
+          <span class="text-sm font-medium">Saídas</span>
+          <i data-lucide="arrow-down-circle" class="w-5 h-5 text-rose-400"></i>
+        </div>
+        <p id="totalSaidas" class="text-2xl font-bold text-rose-400">R$ 0,00</p>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
+        <div class="flex items-center justify-between text-slate-400 mb-2">
+          <span class="text-sm font-medium">Saldo do Período</span>
+          <i data-lucide="scale" class="w-5 h-5 text-sky-400"></i>
+        </div>
+        <p id="saldoTotal" class="text-2xl font-bold text-white">R$ 0,00</p>
+      </div>
+    </section>
+
+    <!-- Formulário + Gráfico -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      
+      <!-- Novo Lançamento -->
+      <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl lg:col-span-2">
+        <h2 class="text-lg font-semibold mb-4 flex items-center gap-2">
+          <i data-lucide="plus-circle" class="w-5 h-5 text-emerald-400"></i>
+          Novo Lançamento
+        </h2>
+        
+        <form id="formTransacao" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-400 mb-1">Descrição</label>
+            <input type="text" id="descricao" required placeholder="Ex: Supermercado, Salário, Combustível..." 
+              class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500">
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Valor (R$)</label>
+            <input type="number" id="valor" step="0.01" min="0.01" required placeholder="0,00" 
+              class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500">
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Tipo</label>
+            <select id="tipo" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500">
+              <option value="saida">Saída (Despesa)</option>
+              <option value="entrada">Entrada (Receita)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Categoria</label>
+            <select id="categoria" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500">
+              <option value="Alimentação">Alimentação</option>
+              <option value="Transporte">Transporte</option>
+              <option value="Moradia">Moradia</option>
+              <option value="Lazer">Lazer</option>
+              <option value="Saúde">Saúde</option>
+              <option value="Investimentos">Investimentos</option>
+              <option value="Salário / Renda">Salário / Renda</option>
+              <option value="Outros">Outros</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-400 mb-1">Data</label>
+            <input type="date" id="data" required 
+              class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500">
+          </div>
+
+          <div class="sm:col-span-2 pt-2">
+            <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold py-2.5 rounded-xl transition cursor-pointer">
+              Adicionar Movimentação
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Gráfico de Gastos por Categoria -->
+      <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl flex flex-col justify-between">
+        <h2 class="text-lg font-semibold mb-4">Despesas por Categoria</h2>
+        <div class="relative h-56 w-full flex items-center justify-center">
+          <canvas id="graficoCategorias"></canvas>
+          <p id="semDadosGrafico" class="text-sm text-slate-500 hidden">Nenhuma despesa neste mês.</p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Tabela de Histórico -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+      <div class="p-6 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="text-lg font-semibold">Histórico de Movimentações</h2>
+        <span id="contadorItens" class="text-xs text-slate-400 bg-slate-800 px-2.5 py-1 rounded-full">0 itens</span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-800 text-xs uppercase text-slate-400 bg-slate-950/40">
+              <th class="py-3.5 px-6">Data</th>
+              <th class="py-3.5 px-6">Descrição</th>
+              <th class="py-3.5 px-6">Categoria</th>
+              <th class="py-3.5 px-6">Valor</th>
+              <th class="py-3.5 px-6 text-right">Ação</th>
+            </tr>
+          </thead>
+          <tbody id="listaTransacoes" class="divide-y divide-slate-800/60 text-sm">
+            <!-- Linhas inseridas via JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // Inicializa ícones
+    lucide.createIcons();
+
+    // Estado da aplicação (carrega do localStorage ou usa exemplos iniciais)
+    let transacoes = JSON.parse(localStorage.getItem('financas_dados')) || [
+      { id: 1, descricao: 'Salário Mensal', valor: 4500.00, tipo: 'entrada', categoria: 'Salário / Renda', data: new Date().toISOString().slice(0, 10) },
+      { id: 2, descricao: 'Supermercado', valor: 420.50, tipo: 'saida', categoria: 'Alimentação', data: new Date().toISOString().slice(0, 10) },
+      { id: 3, descricao: 'Combustível', valor: 180.00, tipo: 'saida', categoria: 'Transporte', data: new Date().toISOString().slice(0, 10) }
+    ];
+
+    let chartInstance = null;
+
+    // Define mês atual no filtro e data de hoje no formulário
+    const hoje = new Date();
+    const mesAtual = hoje.toISOString().slice(0, 7);
+    document.getElementById('filtroMes').value = mesAtual;
+    document.getElementById('data').value = hoje.toISOString().slice(0, 10);
+
+    // Formatador de moeda BRL
+    const formatarMoeda = (valor) => {
+      return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    };
+
+    // Salvar no navegador (Ponto de integração futura com Google Sheets / API)
+    async function salvarDados() {
+      localStorage.setItem('financas_dados', JSON.stringify(transacoes));
+      
+      /* EXEMPLO PARA CONECTAR COM GOOGLE APPS SCRIPT NO FUTURO:
+      await fetch('SUA_URL_DO_APPS_SCRIPT', {
+        method: 'POST',
+        body: JSON.stringify(transacoes)
+      });
+      */
+    }
+
+    // Renderizar interface
+    function atualizarTela() {
+      const mesSelecionado = document.getElementById('filtroMes').value;
+      const listaEl = document.getElementById('listaTransacoes');
+      listaEl.innerHTML = '';
+
+      // Filtra pelo mês selecionado e ordena da data mais recente para a mais antiga
+      const filtradas = transacoes
+        .filter(t => t.data.startsWith(mesSelecionado))
+        .sort((a, b) => new Date(b.data) - new Date(a.data));
+
+      let entradas = 0;
+      let saidas = 0;
+      const gastosPorCategoria = {};
+
+      filtradas.forEach(t => {
+        if (t.tipo === 'entrada') {
+          entradas += t.valor;
+        } else {
+          saidas += t.valor;
+          gastosPorCategoria[t.categoria] = (gastosPorCategoria[t.categoria] || 0) + t.valor;
+        }
+
+        const dataFormatada = t.data.split('-').reverse().join('/');
+        const corValor = t.tipo === 'entrada' ? 'text-emerald-400' : 'text-rose-400';
+        const sinal = t.tipo === 'entrada' ? '+' : '-';
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-800/40 transition';
+        tr.innerHTML = `
+          <td class="py-4 px-6 text-slate-400 whitespace-nowrap">${dataFormatada}</td>
+          <td class="py-4 px-6 font-medium text-slate-200">${t.descricao}</td>
+          <td class="py-4 px-6">
+            <span class="bg-slate-800 text-slate-300 text-xs px-2.5 py-1 rounded-md border border-slate-700">
+              ${t.categoria}
+            </span>
+          </td>
+          <td class="py-4 px-6 font-semibold ${corValor} whitespace-nowrap">
+            ${sinal} ${formatarMoeda(t.valor)}
+          </td>
+          <td class="py-4 px-6 text-right">
+            <button onclick="removerTransacao(${t.id})" class="text-slate-500 hover:text-rose-400 transition p-1 cursor-pointer" title="Excluir">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </td>
+        `;
+        listaEl.appendChild(tr);
+      });
+
+      if (filtradas.length === 0) {
+        listaEl.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-8 text-center text-slate-500">
+              Nenhuma movimentação registrada neste mês.
+            </td>
+          </tr>
+        `;
+      }
+
+      // Atualiza cards
+      const saldo = entradas - saidas;
+      document.getElementById('totalEntradas').textContent = formatarMoeda(entradas);
+      document.getElementById('totalSaidas').textContent = formatarMoeda(saidas);
+      
+      const saldoEl = document.getElementById('saldoTotal');
+      saldoEl.textContent = formatarMoeda(saldo);
+      saldoEl.className = `text-2xl font-bold ${saldo >= 0 ? 'text-white' : 'text-rose-400'}`;
+
+      document.getElementById('contadorItens').textContent = `${filtradas.length} ${filtradas.length === 1 ? 'item' : 'itens'}`;
+
+      atualizarGrafico(gastosPorCategoria);
+      lucide.createIcons();
+    }
+
+    // Atualizar Gráfico
+    function atualizarGrafico(dadosCategoria) {
+      const ctx = document.getElementById('graficoCategorias');
+      const msgSemDados = document.getElementById('semDadosGrafico');
+      const labels = Object.keys(dadosCategoria);
+      const valores = Object.values(dadosCategoria);
+
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+
+      if (labels.length === 0) {
+        ctx.classList.add('hidden');
+        msgSemDados.classList.remove('hidden');
+        return;
+      }
+
+      ctx.classList.remove('hidden');
+      msgSemDados.classList.add('hidden');
+
+      chartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: valores,
+            backgroundColor: ['#10b981', '#3b82f6', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#f43f5e'],
+            borderWidth: 0,
+            hoverOffset: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '70%',
+          plugins: {
+            legend: {
+              position: 'right',
+              labels: { color: '#cbd5e1', boxWidth: 12, font: { size: 11 } }
+            }
+          }
+        }
+      });
+    }
+
+    // Adicionar transação
+    document.getElementById('formTransacao').addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      const novaTransacao = {
+        id: Date.now(),
+        descricao: document.getElementById('descricao').value.trim(),
+        valor: parseFloat(document.getElementById('valor').value),
+        tipo: document.getElementById('tipo').value,
+        categoria: document.getElementById('categoria').value,
+        data: document.getElementById('data').value
+      };
+
+      transacoes.push(novaTransacao);
+      salvarDados();
+      
+      // Ajusta o filtro para o mês da transação adicionada
+      document.getElementById('filtroMes').value = novaTransacao.data.slice(0, 7);
+      
+      // Limpa campos
+      document.getElementById('descricao').value = '';
+      document.getElementById('valor').value = '';
+      
+      atualizarTela();
+    });
+
+    // Remover transação
+    function removerTransacao(id) {
+      transacoes = transacoes.filter(t => t.id !== id);
+      salvarDados();
+      atualizarTela();
+    }
+
+    // Exportar para CSV (abre direto no Excel)
+    function exportarCSV() {
+      let csv = 'Data;Descricao;Categoria;Tipo;Valor\n';
+      transacoes.forEach(t => {
+        csv += `${t.data};${t.descricao};${t.categoria};${t.tipo};${t.valor.toFixed(2).replace('.', ',')}\n`;
+      });
+
+      const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `financas_${document.getElementById('filtroMes').value}.csv`;
+      a.click();
+    }
+
+    // Ouvinte do filtro de mês
+    document.getElementById('filtroMes').addEventListener('change', atualizarTela);
+
+    // Inicializa
+    atualizarTela();
+  </script>
+</body>
+</html>
