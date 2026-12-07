@@ -134,7 +134,7 @@
           </div>
         </div>
 
-        <!-- Faixa de meses rápidos (inclui meses com lançamentos/parcelas futuras) -->
+        <!-- Faixa de meses rápidos -->
         <div id="barraMesesRapidos" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
       </section>
       
@@ -677,6 +677,10 @@
           ? `${item.parcela_atual}/${item.total_parcelas}`
           : '1x';
 
+        const ehCredito = item.tipo === 'entrada';
+        const corValor = ehCredito ? 'text-emerald-400' : 'text-rose-400';
+        const sinalValor = ehCredito ? '+ ' : '';
+
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="py-2.5 px-3">
@@ -694,8 +698,8 @@
               ${opcoesCat}
             </select>
           </td>
-          <td class="py-2.5 px-3 text-right font-semibold text-rose-400 whitespace-nowrap">
-            ${formatarMoeda(item.valor)}
+          <td class="py-2.5 px-3 text-right font-semibold ${corValor} whitespace-nowrap">
+            ${sinalValor}${formatarMoeda(item.valor)}
           </td>
         `;
         tbody.appendChild(tr);
@@ -713,9 +717,12 @@
 
     function atualizarResumoSelecaoFatura() {
       const selecionados = itensFaturaPreview.filter((i) => i.selecionado);
-      const soma = selecionados.reduce((acc, i) => acc + Number(i.valor), 0);
+      const somaLiquida = selecionados.reduce(
+        (acc, i) => acc + (i.tipo === 'entrada' ? -Number(i.valor) : Number(i.valor)),
+        0
+      );
       document.getElementById('resumoSelecaoFatura').textContent =
-        `${selecionados.length} ${selecionados.length === 1 ? 'item selecionado' : 'itens selecionados'} (${formatarMoeda(soma)})`;
+        `${selecionados.length} ${selecionados.length === 1 ? 'item selecionado' : 'itens selecionados'} (Total líquido: ${formatarMoeda(somaLiquida)})`;
     }
 
     function fecharModalFatura() {
@@ -738,7 +745,7 @@
         grupo_id: null,
         descricao: item.descricao,
         valor: Number(item.valor),
-        tipo: 'saida',
+        tipo: item.tipo || 'saida',
         forma_pagamento: 'credito',
         parcela_atual: item.parcela_atual || 1,
         total_parcelas: item.total_parcelas || 1,
@@ -825,6 +832,9 @@
         const valorNum = Number(t.valor);
         if (t.tipo === 'entrada') {
           entradas += valorNum;
+          if (t.forma_pagamento === 'credito') {
+            totalCartao -= valorNum;
+          }
         } else {
           saidas += valorNum;
           if (t.forma_pagamento === 'credito') {
