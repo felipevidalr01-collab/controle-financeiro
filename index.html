@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-PT">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -30,7 +30,7 @@
       </div>
 
       <p id="authSubtitulo" class="text-center text-slate-400 text-sm mb-6">
-        Entre com sua conta para acessar seus dados de qualquer lugar.
+        Entre com a sua conta para aceder aos seus dados a partir de qualquer lugar.
       </p>
 
       <div id="authMensagem" class="hidden mb-4 p-3 rounded-xl text-xs border"></div>
@@ -43,7 +43,7 @@
         </div>
 
         <div>
-          <label class="block text-xs font-medium text-slate-400 mb-1">Senha (mín. 6 caracteres)</label>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Palavra-passe (mín. 6 caracteres)</label>
           <input type="password" id="authSenha" required minlength="6" placeholder="••••••••"
             class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500">
         </div>
@@ -150,7 +150,7 @@
           <form id="formTransacao" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2">
               <label class="block text-xs font-medium text-slate-400 mb-1">Descrição</label>
-              <input type="text" id="descricao" required placeholder="Ex: Notebook, Supermercado, Salário..." 
+              <input type="text" id="descricao" required placeholder="Ex: Supermercado, Salário, Combustível..." 
                 class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500">
             </div>
 
@@ -238,7 +238,7 @@
         <div class="p-6 border-b border-slate-800 flex items-center justify-between">
           <div class="flex items-center gap-3">
             <h2 class="text-lg font-semibold">Histórico de Movimentações</h2>
-            <span id="statusSync" class="text-xs text-emerald-400 hidden">Sincronizando...</span>
+            <span id="statusSync" class="text-xs text-emerald-400 hidden">A sincronizar...</span>
           </div>
           <span id="contadorItens" class="text-xs text-slate-400 bg-slate-800 px-2.5 py-1 rounded-full">0 itens</span>
         </div>
@@ -273,7 +273,7 @@
             Conferir Lançamentos da Fatura
           </h3>
           <p class="text-xs text-slate-400 mt-0.5">
-            Revise os itens encontrados no PDF e escolha quais deseja salvar no seu histórico.
+            Reveja os itens encontrados no PDF e escolha quais deseja guardar no seu histórico.
           </p>
         </div>
         <button onclick="fecharModalFatura()" class="text-slate-400 hover:text-white p-1.5 rounded-lg cursor-pointer">
@@ -391,8 +391,8 @@
       authMensagem.classList.add('hidden');
       document.getElementById('btnAuthSubmit').textContent = modoCadastro ? 'Criar Conta' : 'Entrar';
       document.getElementById('authSubtitulo').textContent = modoCadastro 
-        ? 'Crie seu login para salvar suas finanças na nuvem.' 
-        : 'Entre com sua conta para acessar seus dados de qualquer lugar.';
+        ? 'Crie o seu login para guardar as suas finanças na nuvem.' 
+        : 'Entre com a sua conta para aceder aos seus dados a partir de qualquer lugar.';
       document.getElementById('btnAlternarAuth').innerHTML = modoCadastro
         ? 'Já tem conta? <span class="underline font-medium">Fazer login</span>'
         : 'Não tem conta? <span class="underline font-medium">Criar acesso agora</span>';
@@ -430,7 +430,7 @@
           document.getElementById('btnAuthSubmit').textContent = 'Entrar';
         }
       } catch (err) {
-        mostrarMensagemAuth(err.message || 'Erro ao autenticar. Verifique e-mail e senha.');
+        mostrarMensagemAuth(err.message || 'Erro ao autenticar. Verifique e-mail e palavra-passe.');
       } finally {
         btn.disabled = false;
         btn.textContent = modoCadastro ? 'Criar Conta' : 'Entrar';
@@ -455,7 +455,7 @@
 
         if (resp.status === 401) {
           fazerLogout();
-          mostrarMensagemAuth('Sua sessão expirou. Faça login novamente.');
+          mostrarMensagemAuth('A sua sessão expirou. Faça login novamente.');
           return;
         }
 
@@ -479,20 +479,33 @@
 
       for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
         const page = await pdf.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 1.0 });
+        const meioPaginaX = viewport.width * 0.56;
         const content = await page.getTextContent();
 
-        const linhasPorY = new Map();
+        // Separa coluna esquerda (lançamentos) e coluna direita (quadros laterais)
+        const colunas = [[], []];
         for (const item of content.items) {
           if (!item.str || !item.str.trim()) continue;
-          const y = Math.round(item.transform[5] / 4) * 4;
-          if (!linhasPorY.has(y)) linhasPorY.set(y, []);
-          linhasPorY.get(y).push({ x: item.transform[4], str: item.str.trim() });
+          const x = item.transform[4];
+          const y = item.transform[5];
+          const colIndex = x < meioPaginaX ? 0 : 1;
+          colunas[colIndex].push({ x, y, str: item.str.trim() });
         }
 
-        const yOrdenados = Array.from(linhasPorY.keys()).sort((a, b) => b - a);
-        for (const y of yOrdenados) {
-          const itensLinha = linhasPorY.get(y).sort((a, b) => a.x - b.x);
-          textoCompleto += itensLinha.map((i) => i.str).join(' ') + '\n';
+        for (const itensColuna of colunas) {
+          const linhasPorY = new Map();
+          for (const item of itensColuna) {
+            const yAgrupado = Math.round(item.y / 3) * 3;
+            if (!linhasPorY.has(yAgrupado)) linhasPorY.set(yAgrupado, []);
+            linhasPorY.get(yAgrupado).push(item);
+          }
+
+          const yOrdenados = Array.from(linhasPorY.keys()).sort((a, b) => b - a);
+          for (const y of yOrdenados) {
+            const itensLinha = linhasPorY.get(y).sort((a, b) => a.x - b.x);
+            textoCompleto += itensLinha.map((i) => i.str).join(' ') + '\n';
+          }
         }
       }
 
@@ -510,7 +523,7 @@
       try {
         const textoExtraido = await extrairTextoPdfNoNavegador(file);
         if (!textoExtraido || textoExtraido.trim().length < 20) {
-          alert('Não foi possível extrair texto deste PDF. Verifique se ele não está protegido por senha ou escaneado como imagem.');
+          alert('Não foi possível extrair texto deste PDF. Verifique se não está protegido por palavra-passe ou digitalizado como imagem.');
           return;
         }
 
@@ -528,7 +541,7 @@
 
         itensFaturaPreview = json.itens || [];
         if (itensFaturaPreview.length === 0) {
-          alert('Nenhuma linha de compra foi identificada automaticamente nesse PDF. Você pode adicionar os lançamentos manualmente pelo formulário.');
+          alert('Nenhuma linha de compra foi identificada automaticamente nesse PDF. Pode adicionar os lançamentos manualmente pelo formulário.');
           return;
         }
 
@@ -608,7 +621,7 @@
 
       const btn = document.getElementById('btnConfirmarFatura');
       btn.disabled = true;
-      btn.textContent = 'Importando...';
+      btn.textContent = 'A importar...';
 
       const registros = selecionados.map((item) => ({
         grupo_id: null,
@@ -741,7 +754,7 @@
         listaEl.innerHTML = `
           <tr>
             <td colspan="6" class="py-8 text-center text-slate-500">
-              Nenhuma movimentação registrada neste mês.
+              Nenhuma movimentação registada neste mês.
             </td>
           </tr>
         `;
@@ -807,7 +820,7 @@
 
       const btn = document.getElementById('btnSalvarTransacao');
       btn.disabled = true;
-      btn.textContent = 'Salvando na nuvem...';
+      btn.textContent = 'A guardar na nuvem...';
 
       const descricaoBase = document.getElementById('descricao').value.trim();
       const valorInput = parseFloat(document.getElementById('valor').value);
@@ -859,7 +872,7 @@
         });
 
         const json = await resp.json();
-        if (!resp.ok) throw new Error(json.error || 'Erro ao salvar');
+        if (!resp.ok) throw new Error(json.error || 'Erro ao guardar');
 
         document.getElementById('filtroMes').value = dataInicial.slice(0, 7);
         document.getElementById('descricao').value = '';
@@ -868,7 +881,7 @@
 
         await carregarTransacoesDoBanco();
       } catch (err) {
-        alert('Erro ao salvar: ' + err.message);
+        alert('Erro ao guardar: ' + err.message);
       } finally {
         btn.disabled = false;
         btn.textContent = 'Adicionar Movimentação';
