@@ -54,13 +54,13 @@ function sugerirCategoria(descricao) {
 }
 
 function linhaForaDaFatura(linha) {
-  return /(saque|limite|dispon[ií]vel|utilizado|rotativo|iof|encargos|juros|multa|anuidade|parcelamento\s*(de\s*fatura|f[aá]cil)|pagamento\s*(efetuado|m[ií]nimo|total)|pagto|deb\s*em\s*c\/c|saldo\s*anterior|total\s*(da\s*fatura|para|parcelados)|cr[eé]ditos\s*\/?\s*pagamentos|vencimento|fechamento|cota[cç][aã]o|d[oó]lar|membership rewards|pontos livelo|central de atendimento|sac\b|ouvidoria|mensagem importante|taxas mensais)/i.test(
+  return /(saque|limite|dispon[ií]vel|utilizado|rotativo|iof|encargos|juros|multa|anuidade|parcelamento\s*(de\s*fatura|f[aá]cil)|pagamento\s*(efetuado|m[ií]nimo|total)|pagto|deb\s*em\s*c\/c|saldo\s*anterior|total\s*(da\s*fatura|para|parcelados)|pr[oó]ximas\s*faturas|cr[eé]ditos\s*\/?\s*pagamentos|vencimento|fechamento|cota[cç][aã]o|d[oó]lar|membership rewards|pontos livelo|central de atendimento|sac\b|ouvidoria|mensagem importante|taxas mensais)/i.test(
     linha
   );
 }
 
 function parseValorMonetario(rawStr) {
-  if (!rawStr) return NaN;
+  if (!rawStr) return null;
   const limpo = rawStr.trim();
   const ehNegativo = limpo.startsWith('-') || /-\s*$/.test(limpo);
   const semSinal = limpo.replace(/[+-]/g, '').trim();
@@ -74,7 +74,7 @@ function parseValorMonetario(rawStr) {
     valor = parseFloat(semSinal.replace(',', '.'));
   }
 
-  if (!Number.isFinite(valor) || valor <= 0) return NaN;
+  if (!Number.isFinite(valor) || valor <= 0) return null;
   return { valor: Number(valor.toFixed(2)), ehNegativo };
 }
 
@@ -128,12 +128,11 @@ function parseFaturaGenerico(textoBruto) {
       .trim();
 
     const descricaoFinal = limparDescricao(descBruta);
-    if (!descricaoFinal || descricaoFinal.length < 2) continue;
+    if (!descricaoFinal || descricaoFinal.length < 3) continue;
 
     const dataISO = `${ano}-${mes}-${dia}`;
     const chave = `${dataISO}|${descricaoFinal.toLowerCase()}|${parsed.valor.toFixed(2)}|${parsed.ehNegativo ? 'neg' : 'pos'}`;
 
-    // Evita repetir a mesma linha exata mais de uma vez
     const count = ocorrencias.get(chave) || 0;
     ocorrencias.set(chave, count + 1);
     if (count > 0) continue;
