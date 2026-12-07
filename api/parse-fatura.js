@@ -29,10 +29,10 @@ function extrairParcela(textoLinha) {
 
 function sugerirCategoria(descricao) {
   const d = descricao.toLowerCase();
-  if (/mercado|supermercado|atacadao|assa|padaria|acougue|hortifruti|ifood|ifd|99\s*food|mcdonald|burger|restaurante|lanche|cafe|cantina|bar|cervejaria|subway|esfih|akasa|san mich|noz grill/.test(d)) {
+  if (/mercado|supermercado|atacadao|assa|padaria|acougue|hortifruti|ifood|ifd|99\s*food|mcdonald|burger|restaurante|lanche|cafe|cantina|bar|cervejaria|subway|esfih|akasa|san mich|noz grill|paiol|sos conveniencia/.test(d)) {
     return 'Alimentação';
   }
-  if (/posto|combustivel|gasolina|etanol|diesel|uber|99|estacionamento|epar|pedagio|sem parar|conectcar|rota|metro|onibus/.test(d)) {
+  if (/posto|combustivel|gasolina|etanol|diesel|uber|99|estacionamento|epar|pedagio|sem parar|conectcar|rota|metro|onibus|eldorado/.test(d)) {
     return 'Transporte';
   }
   if (/farmacia|drogaria|droga|drogasil|pacheco|hospital|clinica|medico|consulta|exame|laboratorio|saude/.test(d)) {
@@ -62,28 +62,20 @@ function linhaForaDaFatura(linha) {
 function parseValorMonetario(rawStr) {
   if (!rawStr) return NaN;
   const limpo = rawStr.trim();
-
-  // Ignora valores com sinal de menos no início ou no fim (créditos/estornos/pagamentos)
-  if (limpo.startsWith('-') || /-\s*$/.test(limpo)) return NaN;
-
+  const ehNegativo = limpo.startsWith('-') || /-\s*$/.test(limpo);
   const semSinal = limpo.replace(/[+-]/g, '').trim();
 
-  // Ex: 1.450,28 -> 1450.28
+  let valor = NaN;
   if (/^\d{1,3}(?:\.\d{3})*,\d{2}$/.test(semSinal)) {
-    return parseFloat(semSinal.replace(/\./g, '').replace(',', '.'));
+    valor = parseFloat(semSinal.replace(/\./g, '').replace(',', '.'));
+  } else if (/^\d+(?:\.\d{2})$/.test(semSinal)) {
+    valor = parseFloat(semSinal);
+  } else if (/^\d+,\d{2}$/.test(semSinal)) {
+    valor = parseFloat(semSinal.replace(',', '.'));
   }
 
-  // Ex: 45.60 ou 1450.28
-  if (/^\d+(?:\.\d{2})$/.test(semSinal)) {
-    return parseFloat(semSinal);
-  }
-
-  // Ex: 45,60
-  if (/^\d+,\d{2}$/.test(semSinal)) {
-    return parseFloat(semSinal.replace(',', '.'));
-  }
-
-  return NaN;
+  if (!Number.isFinite(valor) || valor <= 0) return NaN;
+  return { valor: Number(valor.toFixed(2)), ehNegativo };
 }
 
 function parseFaturaGenerico(textoBruto) {
@@ -97,21 +89,18 @@ function parseFaturaGenerico(textoBruto) {
     .filter(Boolean);
 
   const itens = [];
-  const vistos = new Set();
+  const ocorrencias = new Map();
 
   for (const linha of linhas) {
     if (linhaForaDaFatura(linha)) continue;
 
-    // Procura valor no final da linha (ex: 7,50 | 45.60 | 1.450,28 | 45,60 -)
     const matchValor = linha.match(/(-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?:\s*-)?)\s*$/);
     if (!matchValor) continue;
 
-    const valorNumerico = parseValorMonetario(matchValor[1]);
-    if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) continue;
+    const parsed = parseValorMonetario(matchValor[1]);
+    if (!parsed) continue;
 
     const antesDoValor = linha.slice(0, matchValor.index).trim();
-
-    // Procura data DD/MM ou DD/MM/AAAA
     const matchData = antesDoValor.match(/\$?(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\$?/);
     if (!matchData) continue;
 
@@ -142,17 +131,18 @@ function parseFaturaGenerico(textoBruto) {
     if (!descricaoFinal || descricaoFinal.length < 2) continue;
 
     const dataISO = `${ano}-${mes}-${dia}`;
-    const valorFixo = Number(valorNumerico.toFixed(2));
-    const chaveUnica = `${dataISO}|${descricaoFinal.toLowerCase()}|${valorFixo.toFixed(2)}`;
+    const chave = `${dataISO}|${descricaoFinal.toLowerCase()}|${parsed.valor.toFixed(2)}|${parsed.ehNegativo ? 'neg' : 'pos'}`;
 
-    if (vistos.has(chaveUnica)) continue;
-    vistos.add(chaveUnica);
+    // Evita repetir a mesma linha exata mais de uma vez
+    const count = ocorrencias.get(chave) || 0;
+    ocorrencias.set(chave, count + 1);
+    if (count > 0) continue;
 
     itens.push({
-      selecionado: true,
+      selecionado: !parsed.ehNegativo,
       data: dataISO,
-      descricao: descricaoFinal,
-      valor: valorFixo,
+      descricao: parsed.ehNegativo ? `${descricaoFinal} (Estorno)` : descricaoFinal,
+      valor: parsed.valor,
       tipo: 'saida',
       forma_pagamento: 'credito',
       parcela_atual: parcelaAtual,
