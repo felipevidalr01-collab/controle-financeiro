@@ -51,27 +51,23 @@ function sugerirCategoria(descricao) {
 }
 
 function linhaForaDaFatura(linha) {
-  return /(saque|limite|dispon[ií]vel|utilizado|rotativo|iof|encargos|juros|multa|anuidade|parcelamento\s*(de\s*fatura|f[aá]cil)|pagamento\s*(efetuado|m[ií]nimo|total)|pagto|saldo\s*anterior|total\s*(da\s*fatura|para|parcelados)|cr[eé]ditos\s*\/?\s*pagamentos|vencimento|fechamento|cota[cç][aã]o|d[oó]lar|membership rewards|pontos livelo|central de atendimento|sac\b|ouvidoria|mensagem importante|taxas mensais)/i.test(
+  return /(saque|limite|dispon[ií]vel|utilizado|rotativo|iof|encargos|juros|multa|anuidade|parcelamento\s*(de\s*fatura|f[aá]cil)|pagamento\s*(efetuado|m[ií]nimo|total)|pagto|deb\s*em\s*c\/c|saldo\s*anterior|total\s*(da\s*fatura|para|parcelados)|cr[eé]ditos\s*\/?\s*pagamentos|vencimento|fechamento|cota[cç][aã]o|d[oó]lar|membership rewards|pontos livelo|central de atendimento|sac\b|ouvidoria|mensagem importante|taxas mensais)/i.test(
     linha
   );
 }
 
-function parseValorMonetario(rawStr) {
+function parseValorBR(rawStr) {
   if (!rawStr) return NaN;
   const limpo = rawStr.trim();
+  // Ignora valores negativos ou com "-" no final (créditos/estornos/pagamentos)
   if (limpo.startsWith('-') || /-\s*$/.test(limpo)) return NaN;
-
-  const semSinal = limpo.replace(/[+-]/g, '').trim();
-  if (semSinal.includes(',')) {
-    return parseFloat(semSinal.replace(/\./g, '').replace(',', '.'));
-  }
-  return parseFloat(semSinal);
+  // Prioriza valores com vírgula decimal (padrão BR)
+  if (!limpo.includes(',')) return NaN;
+  return parseFloat(limpo.replace(/\./g, '').replace(',', '.'));
 }
 
 function parseFaturaGenerico(textoBruto) {
   const anoPadrao = detectarAnoFatura(textoBruto);
-
-  // Ignora o resumo inicial antes da tabela de lançamentos, se existir
   const idxInicio = textoBruto.search(/Hist[oó]rico de Lan[cç]amentos|Lan[cç]amentos/i);
   const textoRelevante = idxInicio !== -1 ? textoBruto.slice(idxInicio) : textoBruto;
 
@@ -83,11 +79,19 @@ function parseFaturaGenerico(textoBruto) {
   const itens = [];
 
   for (const linha of linhas) {
-    // Se chegar nos blocos de rodapé/taxas/limites, ignora a linha
     if (linhaForaDaFatura(linha)) continue;
 
-    // Procura data DD/MM ou DD/MM/AAAA em qualquer ponto da linha
-    const matchData = linha.match(/\$?(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\$?/);
+    // Procura valor monetário BR no final da linha (ex: 7,50 ou 1.450,28)
+    const matchValor = linha.match(/(-?\d{1,3}(?:\.\d{3})*,\d{2}(?:\s*-)?)\s*$/);
+    if (!matchValor) continue;
+
+    const valorNumerico = parseValorBR(matchValor[1]);
+    if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) continue;
+
+    const antesDoValor = linha.slice(0, matchValor.index).trim();
+
+    // Procura data DD/MM ou DD/MM/AAAA
+    const matchData = antesDoValor.match(/\$?(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\$?/);
     if (!matchData) continue;
 
     const dia = matchData[1];
@@ -99,22 +103,14 @@ function parseFaturaGenerico(textoBruto) {
     let ano = matchData[3] ? matchData[3] : anoPadrao;
     if (ano.length === 2) ano = `20${ano}`;
 
-    // Remove a data da linha para analisar o restante
-    const semData = (linha.slice(0, matchData.index) + ' ' + linha.slice(matchData.index + matchData[0].length))
+    let descBruta = (
+      antesDoValor.slice(0, matchData.index) +
+      ' ' +
+      antesDoValor.slice(matchData.index + matchData[0].length)
+    )
+      .replace(/(-?\d{1,3}(?:\.\d{3})*,\d{2}(?:\s*-)?)/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-
-    // Captura todos os valores monetários da linha (ex: 7,50 ou 1.450,28 ou 45.60)
-    const valoresEncontrados = [...semData.matchAll(/(-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?:\s*-)?)/g)];
-    if (valoresEncontrados.length === 0) continue;
-
-    // Pega o último valor daquela coluna de lançamento
-    const ultimoMatch = valoresEncontrados[valoresEncontrados.length - 1];
-    const valorNumerico = parseValorMonetario(ultimoMatch[1]);
-    if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) continue;
-
-    // Remove todos os valores monetários para isolar a descrição
-    let descBruta = semData.replace(/(-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?:\s*-)?)/g, ' ').trim();
 
     const { parcelaAtual, totalParcelas } = extrairParcela(descBruta);
     descBruta = descBruta
