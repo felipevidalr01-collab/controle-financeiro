@@ -6,7 +6,10 @@ function detectarAnoFatura(texto) {
 function limparDescricao(desc) {
   return desc
     .replace(/\s+/g, ' ')
-    .replace(/\b(BRASIL|SAO PAULO|SÃO PAULO|SP|POCOS DE CALDAS|POÇOS DE CALDAS|POCOS DE|CALD|CAMPESTRE|CONCHAL|BARUERI|JUNDIAI|RIO DE JANEIR|NEPOMUCENO|PIRASSUNUNGA|SAO CARLOS|SINGAPORE|BH|MG|R\$|US\$)\b/gi, ' ')
+    .replace(
+      /\b(BRASIL|SAO PAULO|SÃO PAULO|SP|POCOS DE CALDAS|POÇOS DE CALDAS|POCOS DE|CALD|CAMPESTRE|CONCHAL|BARUERI|JUNDIAI|RIO DE JANEIR|NEPOMUCENO|PIRASSUNUNGA|SAO CARLOS|SINGAPORE|BH|MG|R\$|US\$)\b/gi,
+      ' '
+    )
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -56,14 +59,31 @@ function linhaForaDaFatura(linha) {
   );
 }
 
-function parseValorBR(rawStr) {
+function parseValorMonetario(rawStr) {
   if (!rawStr) return NaN;
   const limpo = rawStr.trim();
-  // Ignora valores negativos ou com "-" no final (créditos/estornos/pagamentos)
+
+  // Ignora valores com sinal de menos no início ou no fim (créditos/estornos/pagamentos)
   if (limpo.startsWith('-') || /-\s*$/.test(limpo)) return NaN;
-  // Prioriza valores com vírgula decimal (padrão BR)
-  if (!limpo.includes(',')) return NaN;
-  return parseFloat(limpo.replace(/\./g, '').replace(',', '.'));
+
+  const semSinal = limpo.replace(/[+-]/g, '').trim();
+
+  // Ex: 1.450,28 -> 1450.28
+  if (/^\d{1,3}(?:\.\d{3})*,\d{2}$/.test(semSinal)) {
+    return parseFloat(semSinal.replace(/\./g, '').replace(',', '.'));
+  }
+
+  // Ex: 45.60 ou 1450.28
+  if (/^\d+(?:\.\d{2})$/.test(semSinal)) {
+    return parseFloat(semSinal);
+  }
+
+  // Ex: 45,60
+  if (/^\d+,\d{2}$/.test(semSinal)) {
+    return parseFloat(semSinal.replace(',', '.'));
+  }
+
+  return NaN;
 }
 
 function parseFaturaGenerico(textoBruto) {
@@ -77,15 +97,16 @@ function parseFaturaGenerico(textoBruto) {
     .filter(Boolean);
 
   const itens = [];
+  const vistos = new Set();
 
   for (const linha of linhas) {
     if (linhaForaDaFatura(linha)) continue;
 
-    // Procura valor monetário BR no final da linha (ex: 7,50 ou 1.450,28)
-    const matchValor = linha.match(/(-?\d{1,3}(?:\.\d{3})*,\d{2}(?:\s*-)?)\s*$/);
+    // Procura valor no final da linha (ex: 7,50 | 45.60 | 1.450,28 | 45,60 -)
+    const matchValor = linha.match(/(-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?:\s*-)?)\s*$/);
     if (!matchValor) continue;
 
-    const valorNumerico = parseValorBR(matchValor[1]);
+    const valorNumerico = parseValorMonetario(matchValor[1]);
     if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) continue;
 
     const antesDoValor = linha.slice(0, matchValor.index).trim();
@@ -108,7 +129,7 @@ function parseFaturaGenerico(textoBruto) {
       ' ' +
       antesDoValor.slice(matchData.index + matchData[0].length)
     )
-      .replace(/(-?\d{1,3}(?:\.\d{3})*,\d{2}(?:\s*-)?)/g, ' ')
+      .replace(/(-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?:\s*-)?)/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -120,11 +141,18 @@ function parseFaturaGenerico(textoBruto) {
     const descricaoFinal = limparDescricao(descBruta);
     if (!descricaoFinal || descricaoFinal.length < 2) continue;
 
+    const dataISO = `${ano}-${mes}-${dia}`;
+    const valorFixo = Number(valorNumerico.toFixed(2));
+    const chaveUnica = `${dataISO}|${descricaoFinal.toLowerCase()}|${valorFixo.toFixed(2)}`;
+
+    if (vistos.has(chaveUnica)) continue;
+    vistos.add(chaveUnica);
+
     itens.push({
       selecionado: true,
-      data: `${ano}-${mes}-${dia}`,
+      data: dataISO,
       descricao: descricaoFinal,
-      valor: Number(valorNumerico.toFixed(2)),
+      valor: valorFixo,
       tipo: 'saida',
       forma_pagamento: 'credito',
       parcela_atual: parcelaAtual,
