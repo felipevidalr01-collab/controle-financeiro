@@ -10,6 +10,8 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <!-- Ícones Lucide -->
   <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- PDF.js para ler PDFs no navegador -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     body { font-family: 'Inter', sans-serif; }
@@ -76,6 +78,14 @@
 
         <div class="flex items-center gap-2 sm:gap-3">
           <input type="month" id="filtroMes" class="bg-slate-800 border border-slate-700 text-sm rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
+
+          <!-- Input oculto para PDF do Bradesco -->
+          <input type="file" id="inputPdfFatura" accept="application/pdf" class="hidden">
+          <button onclick="document.getElementById('inputPdfFatura').click()" id="btnImportarPdf"
+            class="bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 text-sm font-medium px-3 py-2 rounded-lg flex items-center gap-2 transition cursor-pointer" title="Importar PDF Fatura Bradesco">
+            <i data-lucide="file-up" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Importar PDF</span>
+          </button>
           
           <button onclick="exportarCSV()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium px-3 py-2 rounded-lg border border-slate-700 flex items-center gap-2 transition cursor-pointer" title="Exportar CSV">
             <i data-lucide="download" class="w-4 h-4"></i>
@@ -253,10 +263,67 @@
     </main>
   </div>
 
+  <!-- ==================== MODAL DE CONFERÊNCIA DO PDF ==================== -->
+  <div id="modalFatura" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-4xl max-h-[88vh] flex flex-col shadow-2xl">
+      <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold flex items-center gap-2">
+            <i data-lucide="file-text" class="w-5 h-5 text-purple-400"></i>
+            Conferir Lançamentos da Fatura (Bradesco)
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Revise os itens encontrados no PDF e escolha quais deseja salvar no seu histórico.
+          </p>
+        </div>
+        <button onclick="fecharModalFatura()" class="text-slate-400 hover:text-white p-1.5 rounded-lg cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex-1">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-800 text-xs uppercase text-slate-400">
+                <th class="py-2.5 px-3">Importar</th>
+                <th class="py-2.5 px-3">Data</th>
+                <th class="py-2.5 px-3">Descrição</th>
+                <th class="py-2.5 px-3">Parcela</th>
+                <th class="py-2.5 px-3">Categoria</th>
+                <th class="py-2.5 px-3 text-right">Valor</th>
+              </tr>
+            </thead>
+            <tbody id="listaItensFatura" class="divide-y divide-slate-800/60"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="p-5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <span id="resumoSelecaoFatura" class="text-xs text-slate-400">0 itens selecionados</span>
+        <div class="flex items-center gap-3">
+          <button type="button" onclick="fecharModalFatura()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm text-slate-300 cursor-pointer">
+            Cancelar
+          </button>
+          <button type="button" onclick="confirmarImportacaoFatura()" id="btnConfirmarFatura"
+            class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-semibold text-sm cursor-pointer">
+            Importar Selecionados
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
     lucide.createIcons();
 
     let transacoes = [];
+    let itensFaturaPreview = [];
     let chartInstance = null;
     let modoCadastro = false;
     let sessaoAtual = JSON.parse(sessionStorage.getItem('financas_sessao') || 'null');
@@ -264,6 +331,18 @@
     const hoje = new Date();
     document.getElementById('filtroMes').value = hoje.toISOString().slice(0, 7);
     document.getElementById('data').value = hoje.toISOString().slice(0, 10);
+
+    const CATEGORIAS_DISPONIVEIS = [
+      'Alimentação',
+      'Transporte',
+      'Compras / Eletrônicos',
+      'Moradia',
+      'Lazer',
+      'Saúde',
+      'Investimentos',
+      'Salário / Renda',
+      'Outros'
+    ];
 
     // ==================== CONTROLE DE AUTENTICAÇÃO VIA API ====================
     const telaAuth = document.getElementById('telaAuth');
@@ -389,6 +468,182 @@
         alert('Erro ao carregar dados: ' + err.message);
       } finally {
         statusSync.classList.add('hidden');
+      }
+    }
+
+    // ==================== IMPORTAÇÃO DE PDF (BRADESCO) ====================
+    async function extrairTextoPdfNoNavegador(file) {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let textoCompleto = '';
+
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const content = await page.getTextContent();
+
+        // Agrupa itens por coordenada Y aproximada para reconstruir linhas da fatura
+        const linhasPorY = new Map();
+        for (const item of content.items) {
+          if (!item.str || !item.str.trim()) continue;
+          const y = Math.round(item.transform[5] / 4) * 4;
+          if (!linhasPorY.has(y)) linhasPorY.set(y, []);
+          linhasPorY.get(y).push({ x: item.transform[4], str: item.str.trim() });
+        }
+
+        const yOrdenados = Array.from(linhasPorY.keys()).sort((a, b) => b - a);
+        for (const y of yOrdenados) {
+          const itensLinha = linhasPorY.get(y).sort((a, b) => a.x - b.x);
+          textoCompleto += itensLinha.map((i) => i.str).join(' ') + '\n';
+        }
+      }
+
+      return textoCompleto;
+    }
+
+    document.getElementById('inputPdfFatura').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file || !sessaoAtual?.access_token) return;
+
+      const btnPdf = document.getElementById('btnImportarPdf');
+      btnPdf.disabled = true;
+
+      try {
+        const textoExtraido = await extrairTextoPdfNoNavegador(file);
+        if (!textoExtraido || textoExtraido.trim().length < 20) {
+          alert('Não foi possível extrair texto deste PDF. Verifique se ele não está protegido por senha ou escaneado como imagem.');
+          return;
+        }
+
+        const resp = await fetch('/api/parse-fatura', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${sessaoAtual.access_token}`
+          },
+          body: JSON.stringify({ texto: textoExtraido })
+        });
+
+        const json = await resp.json();
+        if (!resp.ok) throw new Error(json.error || 'Erro ao interpretar fatura');
+
+        itensFaturaPreview = json.itens || [];
+        if (itensFaturaPreview.length === 0) {
+          alert('Nenhuma linha de compra foi identificada automaticamente nesse PDF. Você pode adicionar os lançamentos manualmente pelo formulário.');
+          return;
+        }
+
+        abrirModalFatura();
+      } catch (err) {
+        alert('Erro ao ler PDF: ' + err.message);
+      } finally {
+        btnPdf.disabled = false;
+      }
+    });
+
+    function abrirModalFatura() {
+      const tbody = document.getElementById('listaItensFatura');
+      tbody.innerHTML = '';
+
+      itensFaturaPreview.forEach((item, idx) => {
+        const opcoesCat = CATEGORIAS_DISPONIVEIS.map(
+          (cat) => `<option value="${cat}" ${item.categoria === cat ? 'selected' : ''}>${cat}</option>`
+        ).join('');
+
+        const parcelaTexto = item.total_parcelas > 1
+          ? `${item.parcela_atual}/${item.total_parcelas}`
+          : '1x';
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-2.5 px-3">
+            <input type="checkbox" ${item.selecionado ? 'checked' : ''} onchange="alternarItemFatura(${idx}, this.checked)" class="w-4 h-4 accent-emerald-500 cursor-pointer">
+          </td>
+          <td class="py-2.5 px-3 text-slate-300 whitespace-nowrap">${item.data.split('-').reverse().join('/')}</td>
+          <td class="py-2.5 px-3">
+            <input type="text" value="${item.descricao.replace(/"/g, '&quot;')}" onchange="itensFaturaPreview[${idx}].descricao = this.value.trim()"
+              class="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-200">
+          </td>
+          <td class="py-2.5 px-3 text-purple-300 text-xs whitespace-nowrap">${parcelaTexto}</td>
+          <td class="py-2.5 px-3">
+            <select onchange="itensFaturaPreview[${idx}].categoria = this.value"
+              class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-200">
+              ${opcoesCat}
+            </select>
+          </td>
+          <td class="py-2.5 px-3 text-right font-semibold text-rose-400 whitespace-nowrap">
+            ${formatarMoeda(item.valor)}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      atualizarResumoSelecaoFatura();
+      document.getElementById('modalFatura').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function alternarItemFatura(idx, marcado) {
+      itensFaturaPreview[idx].selecionado = marcado;
+      atualizarResumoSelecaoFatura();
+    }
+
+    function atualizarResumoSelecaoFatura() {
+      const selecionados = itensFaturaPreview.filter((i) => i.selecionado);
+      const soma = selecionados.reduce((acc, i) => acc + Number(i.valor), 0);
+      document.getElementById('resumoSelecaoFatura').textContent =
+        `${selecionados.length} ${selecionados.length === 1 ? 'item selecionado' : 'itens selecionados'} (${formatarMoeda(soma)})`;
+    }
+
+    function fecharModalFatura() {
+      document.getElementById('modalFatura').classList.add('hidden');
+      itensFaturaPreview = [];
+    }
+
+    async function confirmarImportacaoFatura() {
+      const selecionados = itensFaturaPreview.filter((i) => i.selecionado && i.valor > 0);
+      if (selecionados.length === 0) {
+        alert('Selecione pelo menos um lançamento para importar.');
+        return;
+      }
+
+      const btn = document.getElementById('btnConfirmarFatura');
+      btn.disabled = true;
+      btn.textContent = 'Importando...';
+
+      const registros = selecionados.map((item) => ({
+        grupo_id: null,
+        descricao: item.descricao,
+        valor: Number(item.valor),
+        tipo: 'saida',
+        forma_pagamento: 'credito',
+        parcela_atual: item.parcela_atual || 1,
+        total_parcelas: item.total_parcelas || 1,
+        categoria: item.categoria || 'Outros',
+        data: item.data
+      }));
+
+      try {
+        const resp = await fetch('/api/transacoes', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${sessaoAtual.access_token}`
+          },
+          body: JSON.stringify({ registros })
+        });
+
+        const json = await resp.json();
+        if (!resp.ok) throw new Error(json.error || 'Erro ao importar lançamentos');
+
+        document.getElementById('filtroMes').value = registros[0].data.slice(0, 7);
+        fecharModalFatura();
+        await carregarTransacoesDoBanco();
+      } catch (err) {
+        alert('Erro ao importar: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Importar Selecionados';
       }
     }
 
@@ -670,8 +925,6 @@
     }
 
     document.getElementById('filtroMes').addEventListener('change', atualizarTela);
-
-    // Inicializa verificando se já existe sessão ativa
     atualizarEstadoTela();
   </script>
 </body>
