@@ -6,7 +6,7 @@ function detectarAnoFatura(texto) {
 function limparDescricao(desc) {
   return desc
     .replace(/\s+/g, ' ')
-    .replace(/\b(BRASIL|SAO PAULO|SÃO PAULO|SP|POCOS DE CALDAS|POÇOS DE CALDAS|MG|R\$|US\$)\b/gi, ' ')
+    .replace(/\b(BRASIL|SAO PAULO|SÃO PAULO|SP|POCOS DE CALDAS|POÇOS DE CALDAS|POCOS DE|CALD|CAMPESTRE|CONCHAL|BARUERI|JUNDIAI|RIO DE JANEIR|NEPOMUCENO|PIRASSUNUNGA|SAO CARLOS|SINGAPORE|BH|MG|R\$|US\$)\b/gi, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -26,7 +26,7 @@ function extrairParcela(textoLinha) {
 
 function sugerirCategoria(descricao) {
   const d = descricao.toLowerCase();
-  if (/mercado|supermercado|atacadao|assa|padaria|acougue|hortifruti|ifood|99\s*food|mcdonald|burger|restaurante|lanche|cafe|cantina|bar|cervejaria|subway|esfih|akasa|san mich/.test(d)) {
+  if (/mercado|supermercado|atacadao|assa|padaria|acougue|hortifruti|ifood|ifd|99\s*food|mcdonald|burger|restaurante|lanche|cafe|cantina|bar|cervejaria|subway|esfih|akasa|san mich|noz grill/.test(d)) {
     return 'Alimentação';
   }
   if (/posto|combustivel|gasolina|etanol|diesel|uber|99|estacionamento|epar|pedagio|sem parar|conectcar|rota|metro|onibus/.test(d)) {
@@ -35,7 +35,7 @@ function sugerirCategoria(descricao) {
   if (/farmacia|drogaria|droga|drogasil|pacheco|hospital|clinica|medico|consulta|exame|laboratorio|saude/.test(d)) {
     return 'Saúde';
   }
-  if (/amazon|mercado livre|shopee|magalu|kabum|apple|pichau|terabyte|eletronico|loja|tik tok|tiktok/.test(d)) {
+  if (/amazon|mercado livre|shopee|magalu|kabum|apple|pichau|terabyte|eletronico|loja|tik tok|tiktok|cea\b/.test(d)) {
     return 'Compras / Eletrônicos';
   }
   if (/netflix|spotify|disney|prime|hbo|steam|playstation|xbox|cinema|ingresso|show|easytick/.test(d)) {
@@ -51,8 +51,7 @@ function sugerirCategoria(descricao) {
 }
 
 function linhaForaDaFatura(linha) {
-  // Ignora limites, saques, taxas, encargos, resumos, totais e pagamentos
-  return /(saque|limite|disponivel|utilizado|rotativo|iof|encargos|juros|multa|anuidade|parcelamento\s*(de\s*fatura|facil)|pagamento\s*(efetuado|minimo|total)|pagto|saldo\s*anterior|total\s*(da\s*fatura|para|para\s*as\s*proximas)|cr[eé]ditos\s*\/?\s*pagamentos|vencimento|fechamento|cotacao|dolar|membership rewards|pontos livelo|central de atendimento|sac\b|ouvidoria)/i.test(
+  return /(saque|limite|dispon[ií]vel|utilizado|rotativo|iof|encargos|juros|multa|anuidade|parcelamento\s*(de\s*fatura|f[aá]cil)|pagamento\s*(efetuado|m[ií]nimo|total)|pagto|saldo\s*anterior|total\s*(da\s*fatura|para|parcelados)|cr[eé]ditos\s*\/?\s*pagamentos|vencimento|fechamento|cota[cç][aã]o|d[oó]lar|membership rewards|pontos livelo|central de atendimento|sac\b|ouvidoria|mensagem importante|taxas mensais)/i.test(
     linha
   );
 }
@@ -60,7 +59,6 @@ function linhaForaDaFatura(linha) {
 function parseValorMonetario(rawStr) {
   if (!rawStr) return NaN;
   const limpo = rawStr.trim();
-  // Ignora valores negativos ou com sinal de menos no final (estorno/pagamento)
   if (limpo.startsWith('-') || /-\s*$/.test(limpo)) return NaN;
 
   const semSinal = limpo.replace(/[+-]/g, '').trim();
@@ -70,35 +68,14 @@ function parseValorMonetario(rawStr) {
   return parseFloat(semSinal);
 }
 
-function extrairDataEPartes(linha, anoPadrao) {
-  // Caso 1: Data no início da linha -> "22/10 NOZ GRILL ... 7,50" ou "$15/11$ ..."
-  let m = linha.match(/^\$?(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\$?\s+(.+)$/);
-  if (m) {
-    let ano = m[3] ? m[3] : anoPadrao;
-    if (ano.length === 2) ano = `20${ano}`;
-    return {
-      dataISO: `${ano}-${m[2]}-${m[1]}`,
-      corpo: m[4]
-    };
-  }
-
-  // Caso 2: Descrição antes e data no meio/fim -> "NOZ GRILL 23/10 ... 5,00" ou "EBN 04/11 ... 45.60"
-  m = linha.match(/^(.+?)\s+\$?(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\$?\s+(.*)$/);
-  if (m) {
-    let ano = m[4] ? m[4] : anoPadrao;
-    if (ano.length === 2) ano = `20${ano}`;
-    return {
-      dataISO: `${ano}-${m[3]}-${m[2]}`,
-      corpo: `${m[1]} ${m[5]}`.trim()
-    };
-  }
-
-  return null;
-}
-
 function parseFaturaGenerico(textoBruto) {
   const anoPadrao = detectarAnoFatura(textoBruto);
-  const linhas = textoBruto
+
+  // Ignora o resumo inicial antes da tabela de lançamentos, se existir
+  const idxInicio = textoBruto.search(/Hist[oó]rico de Lan[cç]amentos|Lan[cç]amentos/i);
+  const textoRelevante = idxInicio !== -1 ? textoBruto.slice(idxInicio) : textoBruto;
+
+  const linhas = textoRelevante
     .split(/\r?\n/)
     .map((l) => l.replace(/\s+/g, ' ').trim())
     .filter(Boolean);
@@ -106,31 +83,50 @@ function parseFaturaGenerico(textoBruto) {
   const itens = [];
 
   for (const linha of linhas) {
+    // Se chegar nos blocos de rodapé/taxas/limites, ignora a linha
     if (linhaForaDaFatura(linha)) continue;
 
-    // Procura valor no final da linha (ex: "7,50", "1.450,28", "45.60", ou "45,60 -")
-    const matchValor = linha.match(/(-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?:\s*-)?)\s*$/);
-    if (!matchValor) continue;
+    // Procura data DD/MM ou DD/MM/AAAA em qualquer ponto da linha
+    const matchData = linha.match(/\$?(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\$?/);
+    if (!matchData) continue;
 
-    const valorNumerico = parseValorMonetario(matchValor[1]);
+    const dia = matchData[1];
+    const mes = matchData[2];
+    const diaNum = parseInt(dia, 10);
+    const mesNum = parseInt(mes, 10);
+    if (diaNum < 1 || diaNum > 31 || mesNum < 1 || mesNum > 12) continue;
+
+    let ano = matchData[3] ? matchData[3] : anoPadrao;
+    if (ano.length === 2) ano = `20${ano}`;
+
+    // Remove a data da linha para analisar o restante
+    const semData = (linha.slice(0, matchData.index) + ' ' + linha.slice(matchData.index + matchData[0].length))
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    // Captura todos os valores monetários da linha (ex: 7,50 ou 1.450,28 ou 45.60)
+    const valoresEncontrados = [...semData.matchAll(/(-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?:\s*-)?)/g)];
+    if (valoresEncontrados.length === 0) continue;
+
+    // Pega o último valor daquela coluna de lançamento
+    const ultimoMatch = valoresEncontrados[valoresEncontrados.length - 1];
+    const valorNumerico = parseValorMonetario(ultimoMatch[1]);
     if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) continue;
 
-    const linhaSemValor = linha.slice(0, matchValor.index).trim();
-    const extraido = extrairDataEPartes(linhaSemValor, anoPadrao);
-    if (!extraido) continue;
+    // Remove todos os valores monetários para isolar a descrição
+    let descBruta = semData.replace(/(-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?:\s*-)?)/g, ' ').trim();
 
-    const { parcelaAtual, totalParcelas } = extrairParcela(extraido.corpo);
-
-    const descricaoSemParcela = extraido.corpo
+    const { parcelaAtual, totalParcelas } = extrairParcela(descBruta);
+    descBruta = descBruta
       .replace(/\b(PARC\.?|PARCELA)?\s*\d{1,2}\s*\/\s*\d{1,2}\b/gi, ' ')
       .trim();
 
-    const descricaoFinal = limparDescricao(descricaoSemParcela);
-    if (!descricaoFinal) continue;
+    const descricaoFinal = limparDescricao(descBruta);
+    if (!descricaoFinal || descricaoFinal.length < 2) continue;
 
     itens.push({
       selecionado: true,
-      data: extraido.dataISO,
+      data: `${ano}-${mes}-${dia}`,
       descricao: descricaoFinal,
       valor: Number(valorNumerico.toFixed(2)),
       tipo: 'saida',
