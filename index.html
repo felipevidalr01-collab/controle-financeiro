@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-PT">
+<html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -30,7 +30,7 @@
       </div>
 
       <p id="authSubtitulo" class="text-center text-slate-400 text-sm mb-6">
-        Entre com a sua conta para aceder aos seus dados a partir de qualquer lugar.
+        Entre com sua conta para acessar seus dados de qualquer lugar.
       </p>
 
       <div id="authMensagem" class="hidden mb-4 p-3 rounded-xl text-xs border"></div>
@@ -43,7 +43,7 @@
         </div>
 
         <div>
-          <label class="block text-xs font-medium text-slate-400 mb-1">Palavra-passe (mín. 6 caracteres)</label>
+          <label class="block text-xs font-medium text-slate-400 mb-1">Senha (mín. 6 caracteres)</label>
           <input type="password" id="authSenha" required minlength="6" placeholder="••••••••"
             class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500">
         </div>
@@ -77,9 +77,6 @@
         </div>
 
         <div class="flex items-center gap-2 sm:gap-3">
-          <input type="month" id="filtroMes" class="bg-slate-800 border border-slate-700 text-sm rounded-lg px-3 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
-
-          <!-- Input oculto para PDF da fatura -->
           <input type="file" id="inputPdfFatura" accept="application/pdf" class="hidden">
           <button onclick="document.getElementById('inputPdfFatura').click()" id="btnImportarPdf"
             class="bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 text-sm font-medium px-3 py-2 rounded-lg flex items-center gap-2 transition cursor-pointer" title="Importar PDF da Fatura">
@@ -101,6 +98,45 @@
     </header>
 
     <main class="max-w-6xl mx-auto px-4 py-8 space-y-8">
+
+      <!-- Barra de Calendário e Filtros -->
+      <section class="bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="navegarMes(-1)" class="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 text-slate-200 cursor-pointer" title="Mês anterior">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+
+            <div class="flex items-center gap-2 bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-xl">
+              <i data-lucide="calendar" class="w-4 h-4 text-emerald-400"></i>
+              <input type="month" id="filtroMes" class="bg-transparent text-sm text-slate-100 focus:outline-none">
+            </div>
+
+            <button type="button" onclick="navegarMes(1)" class="p-2 bg-slate-800 hover:bg-slate-700 rounded-lg border border-slate-700 text-slate-200 cursor-pointer" title="Próximo mês">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+
+            <button type="button" onclick="irParaMesAtual()" class="text-xs bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/20 px-3 py-2 rounded-lg font-medium cursor-pointer">
+              Mês Atual
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filtroCategoria" class="bg-slate-950 border border-slate-800 text-xs sm:text-sm rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
+              <option value="TODAS">Todas as categorias</option>
+            </select>
+
+            <select id="filtroPagamento" class="bg-slate-950 border border-slate-800 text-xs sm:text-sm rounded-xl px-3 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
+              <option value="TODOS">Todos os pagamentos</option>
+              <option value="avista">À vista</option>
+              <option value="credito">Cartão de crédito</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Faixa de meses rápidos (inclui meses com lançamentos/parcelas futuras) -->
+        <div id="barraMesesRapidos" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+      </section>
       
       <!-- Cards de Resumo -->
       <section class="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -150,7 +186,7 @@
           <form id="formTransacao" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="sm:col-span-2">
               <label class="block text-xs font-medium text-slate-400 mb-1">Descrição</label>
-              <input type="text" id="descricao" required placeholder="Ex: Supermercado, Salário, Combustível..." 
+              <input type="text" id="descricao" required placeholder="Ex: Notebook, Supermercado, Salário..." 
                 class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500">
             </div>
 
@@ -235,12 +271,21 @@
 
       <!-- Tabela de Histórico -->
       <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-        <div class="p-6 border-b border-slate-800 flex items-center justify-between">
+        <div class="p-6 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <h2 class="text-lg font-semibold">Histórico de Movimentações</h2>
-            <span id="statusSync" class="text-xs text-emerald-400 hidden">A sincronizar...</span>
+            <span id="statusSync" class="text-xs text-emerald-400 hidden">Sincronizando...</span>
           </div>
-          <span id="contadorItens" class="text-xs text-slate-400 bg-slate-800 px-2.5 py-1 rounded-full">0 itens</span>
+
+          <div class="flex items-center gap-3">
+            <span id="contadorItens" class="text-xs text-slate-400 bg-slate-800 px-2.5 py-1 rounded-full">0 itens</span>
+            <button type="button" onclick="excluirTudo()" id="btnExcluirTudo"
+              class="bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-medium px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition cursor-pointer"
+              title="Excluir lançamentos">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+              <span>Excluir Tudo</span>
+            </button>
+          </div>
         </div>
 
         <div class="overflow-x-auto">
@@ -273,7 +318,7 @@
             Conferir Lançamentos da Fatura
           </h3>
           <p class="text-xs text-slate-400 mt-0.5">
-            Reveja os itens encontrados no PDF e escolha quais deseja guardar no seu histórico.
+            Revise os itens encontrados no PDF e escolha quais deseja salvar no seu histórico.
           </p>
         </div>
         <button onclick="fecharModalFatura()" class="text-slate-400 hover:text-white p-1.5 rounded-lg cursor-pointer">
@@ -329,7 +374,8 @@
     let sessaoAtual = JSON.parse(sessionStorage.getItem('financas_sessao') || 'null');
 
     const hoje = new Date();
-    document.getElementById('filtroMes').value = hoje.toISOString().slice(0, 7);
+    const mesHojeStr = hoje.toISOString().slice(0, 7);
+    document.getElementById('filtroMes').value = mesHojeStr;
     document.getElementById('data').value = hoje.toISOString().slice(0, 10);
 
     const CATEGORIAS_DISPONIVEIS = [
@@ -343,6 +389,72 @@
       'Salário / Renda',
       'Outros'
     ];
+
+    const filtroCatEl = document.getElementById('filtroCategoria');
+    CATEGORIAS_DISPONIVEIS.forEach((cat) => {
+      const opt = document.createElement('option');
+      opt.value = cat;
+      opt.textContent = cat;
+      filtroCatEl.appendChild(opt);
+    });
+
+    // ==================== CALENDÁRIO E NAVEGAÇÃO DE MESES ====================
+    function formatarNomeMes(ym) {
+      const [ano, mes] = ym.split('-').map(Number);
+      const dt = new Date(ano, mes - 1, 1);
+      return dt.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('.', '');
+    }
+
+    function navegarMes(delta) {
+      const atual = document.getElementById('filtroMes').value || mesHojeStr;
+      const [ano, mes] = atual.split('-').map(Number);
+      const dt = new Date(ano, mes - 1 + delta, 1);
+      document.getElementById('filtroMes').value =
+        `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      atualizarTela();
+    }
+
+    function irParaMesAtual() {
+      document.getElementById('filtroMes').value = mesHojeStr;
+      atualizarTela();
+    }
+
+    function renderizarBarraMesesRapidos() {
+      const container = document.getElementById('barraMesesRapidos');
+      const mesSelecionado = document.getElementById('filtroMes').value;
+
+      const conjuntoMeses = new Set([mesHojeStr, mesSelecionado]);
+      transacoes.forEach((t) => {
+        if (t.data && t.data.length >= 7) conjuntoMeses.add(t.data.slice(0, 7));
+      });
+
+      const mesesOrdenados = Array.from(conjuntoMeses).filter(Boolean).sort();
+      container.innerHTML = '';
+
+      mesesOrdenados.forEach((ym) => {
+        const ativo = ym === mesSelecionado;
+        const qtdNoMes = transacoes.filter((t) => t.data.startsWith(ym)).length;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => {
+          document.getElementById('filtroMes').value = ym;
+          atualizarTela();
+        };
+        btn.className = `px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap border transition cursor-pointer flex items-center gap-1.5 ${
+          ativo
+            ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-semibold'
+            : 'bg-slate-950/70 hover:bg-slate-800 text-slate-300 border-slate-800'
+        }`;
+        btn.innerHTML = `
+          <span>${formatarNomeMes(ym)}</span>
+          <span class="px-1.5 py-0.2 rounded-full text-[10px] ${
+            ativo ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-slate-400'
+          }">${qtdNoMes}</span>
+        `;
+        container.appendChild(btn);
+      });
+    }
 
     // ==================== CONTROLE DE AUTENTICAÇÃO VIA API ====================
     const telaAuth = document.getElementById('telaAuth');
@@ -391,8 +503,8 @@
       authMensagem.classList.add('hidden');
       document.getElementById('btnAuthSubmit').textContent = modoCadastro ? 'Criar Conta' : 'Entrar';
       document.getElementById('authSubtitulo').textContent = modoCadastro 
-        ? 'Crie o seu login para guardar as suas finanças na nuvem.' 
-        : 'Entre com a sua conta para aceder aos seus dados a partir de qualquer lugar.';
+        ? 'Crie seu login para salvar suas finanças na nuvem.' 
+        : 'Entre com sua conta para acessar seus dados de qualquer lugar.';
       document.getElementById('btnAlternarAuth').innerHTML = modoCadastro
         ? 'Já tem conta? <span class="underline font-medium">Fazer login</span>'
         : 'Não tem conta? <span class="underline font-medium">Criar acesso agora</span>';
@@ -430,7 +542,7 @@
           document.getElementById('btnAuthSubmit').textContent = 'Entrar';
         }
       } catch (err) {
-        mostrarMensagemAuth(err.message || 'Erro ao autenticar. Verifique e-mail e palavra-passe.');
+        mostrarMensagemAuth(err.message || 'Erro ao autenticar. Verifique e-mail e senha.');
       } finally {
         btn.disabled = false;
         btn.textContent = modoCadastro ? 'Criar Conta' : 'Entrar';
@@ -455,7 +567,7 @@
 
         if (resp.status === 401) {
           fazerLogout();
-          mostrarMensagemAuth('A sua sessão expirou. Faça login novamente.');
+          mostrarMensagemAuth('Sua sessão expirou. Faça login novamente.');
           return;
         }
 
@@ -483,7 +595,6 @@
         const meioPaginaX = viewport.width * 0.56;
         const content = await page.getTextContent();
 
-        // Separa coluna esquerda (lançamentos) e coluna direita (quadros laterais)
         const colunas = [[], []];
         for (const item of content.items) {
           if (!item.str || !item.str.trim()) continue;
@@ -523,7 +634,7 @@
       try {
         const textoExtraido = await extrairTextoPdfNoNavegador(file);
         if (!textoExtraido || textoExtraido.trim().length < 20) {
-          alert('Não foi possível extrair texto deste PDF. Verifique se não está protegido por palavra-passe ou digitalizado como imagem.');
+          alert('Não foi possível extrair texto deste PDF. Verifique se ele não está protegido por senha ou escaneado como imagem.');
           return;
         }
 
@@ -541,7 +652,7 @@
 
         itensFaturaPreview = json.itens || [];
         if (itensFaturaPreview.length === 0) {
-          alert('Nenhuma linha de compra foi identificada automaticamente nesse PDF. Pode adicionar os lançamentos manualmente pelo formulário.');
+          alert('Nenhuma linha de compra foi identificada automaticamente nesse PDF.');
           return;
         }
 
@@ -621,7 +732,7 @@
 
       const btn = document.getElementById('btnConfirmarFatura');
       btn.disabled = true;
-      btn.textContent = 'A importar...';
+      btn.textContent = 'Importando...';
 
       const registros = selecionados.map((item) => ({
         grupo_id: null,
@@ -687,12 +798,22 @@
     }
 
     function atualizarTela() {
+      renderizarBarraMesesRapidos();
+
       const mesSelecionado = document.getElementById('filtroMes').value;
+      const catSelecionada = document.getElementById('filtroCategoria').value;
+      const pagSelecionado = document.getElementById('filtroPagamento').value;
+
       const listaEl = document.getElementById('listaTransacoes');
       listaEl.innerHTML = '';
 
       const filtradas = transacoes
-        .filter(t => t.data.startsWith(mesSelecionado))
+        .filter((t) => {
+          const matchMes = !mesSelecionado || t.data.startsWith(mesSelecionado);
+          const matchCat = catSelecionada === 'TODAS' || t.categoria === catSelecionada;
+          const matchPag = pagSelecionado === 'TODOS' || t.forma_pagamento === pagSelecionado;
+          return matchMes && matchCat && matchPag;
+        })
         .sort((a, b) => new Date(b.data) - new Date(a.data));
 
       let entradas = 0;
@@ -700,7 +821,7 @@
       let totalCartao = 0;
       const gastosPorCategoria = {};
 
-      filtradas.forEach(t => {
+      filtradas.forEach((t) => {
         const valorNum = Number(t.valor);
         if (t.tipo === 'entrada') {
           entradas += valorNum;
@@ -754,7 +875,7 @@
         listaEl.innerHTML = `
           <tr>
             <td colspan="6" class="py-8 text-center text-slate-500">
-              Nenhuma movimentação registada neste mês.
+              Nenhuma movimentação registrada neste filtro.
             </td>
           </tr>
         `;
@@ -820,7 +941,7 @@
 
       const btn = document.getElementById('btnSalvarTransacao');
       btn.disabled = true;
-      btn.textContent = 'A guardar na nuvem...';
+      btn.textContent = 'Salvando na nuvem...';
 
       const descricaoBase = document.getElementById('descricao').value.trim();
       const valorInput = parseFloat(document.getElementById('valor').value);
@@ -872,7 +993,7 @@
         });
 
         const json = await resp.json();
-        if (!resp.ok) throw new Error(json.error || 'Erro ao guardar');
+        if (!resp.ok) throw new Error(json.error || 'Erro ao salvar');
 
         document.getElementById('filtroMes').value = dataInicial.slice(0, 7);
         document.getElementById('descricao').value = '';
@@ -881,7 +1002,7 @@
 
         await carregarTransacoesDoBanco();
       } catch (err) {
-        alert('Erro ao guardar: ' + err.message);
+        alert('Erro ao salvar: ' + err.message);
       } finally {
         btn.disabled = false;
         btn.textContent = 'Adicionar Movimentação';
@@ -921,6 +1042,58 @@
       }
     }
 
+    // Excluir tudo de uma vez (mês selecionado ou toda a conta)
+    async function excluirTudo() {
+      if (!sessaoAtual?.access_token) return;
+      if (transacoes.length === 0) {
+        alert('Não há lançamentos para excluir.');
+        return;
+      }
+
+      const mesSelecionado = document.getElementById('filtroMes').value;
+      const noMes = transacoes.filter((t) => !mesSelecionado || t.data.startsWith(mesSelecionado));
+
+      const apagarApenasMes = confirm(
+        `Deseja excluir TODOS os ${noMes.length} lançamentos de ${formatarNomeMes(mesSelecionado || mesHojeStr)}?\n\n` +
+        `Clique em OK para apagar apenas este mês ou CANCELAR para escolher apagar TODOS os meses da conta.`
+      );
+
+      let alvos = [];
+      if (apagarApenasMes) {
+        alvos = noMes;
+      } else {
+        const apagarTudoMesmo = confirm(
+          `ATENÇÃO: Isso vai apagar TODOS os ${transacoes.length} lançamentos de TODOS os meses da sua conta.\n\nTem certeza absoluta?`
+        );
+        if (!apagarTudoMesmo) return;
+        alvos = transacoes;
+      }
+
+      if (alvos.length === 0) return;
+
+      const btn = document.getElementById('btnExcluirTudo');
+      btn.disabled = true;
+
+      try {
+        for (const item of alvos) {
+          const resp = await fetch(`/api/transacoes?id=${encodeURIComponent(item.id)}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${sessaoAtual.access_token}` }
+          });
+          if (!resp.ok) {
+            const json = await resp.json().catch(() => ({}));
+            throw new Error(json.error || 'Falha ao excluir um dos lançamentos');
+          }
+        }
+        await carregarTransacoesDoBanco();
+      } catch (err) {
+        alert('Erro ao excluir tudo: ' + err.message);
+        await carregarTransacoesDoBanco();
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     function exportarCSV() {
       let csv = 'Data;Descricao;Pagamento;Parcela;Categoria;Tipo;Valor\n';
       transacoes.forEach(t => {
@@ -937,6 +1110,8 @@
     }
 
     document.getElementById('filtroMes').addEventListener('change', atualizarTela);
+    document.getElementById('filtroCategoria').addEventListener('change', atualizarTela);
+    document.getElementById('filtroPagamento').addEventListener('change', atualizarTela);
     atualizarEstadoTela();
   </script>
 </body>
