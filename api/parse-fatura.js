@@ -1,25 +1,23 @@
 function detectarAnoFatura(texto) {
-  // Procura ano de 4 dígitos no cabeçalho/vencimento da fatura (ex: 2026 ou 2027)
-  const matchAno = texto.match(/\b(202[5-9]|203\d)\b/);
+  const matchAno = texto.match(/\b(202[4-9]|203\d)\b/);
   return matchAno ? matchAno[1] : String(new Date().getFullYear());
 }
 
 function limparDescricao(desc) {
   return desc
     .replace(/\s+/g, ' ')
-    .replace(/\b(BRASIL|SAO PAULO|SP|POCOS DE CALDAS|MG|R\$)\b/gi, '')
+    .replace(/\b(BRASIL|SAO PAULO|SÃO PAULO|SP|POCOS DE CALDAS|POÇOS DE CALDAS|MG|R\$|US\$)\b/gi, ' ')
+    .replace(/\s{2,}/g, ' ')
     .trim();
 }
 
 function extrairParcela(textoLinha) {
-  // Captura padrões como 02/10, 2/10, PARC 03/06, etc.
   const match = textoLinha.match(/\b(\d{1,2})\s*\/\s*(\d{1,2})\b/);
   if (!match) return { parcelaAtual: 1, totalParcelas: 1 };
 
   const atual = parseInt(match[1], 10);
   const total = parseInt(match[2], 10);
 
-  // Evita confundir datas DD/MM com parcelas válidas
   if (total >= 2 && total <= 48 && atual >= 1 && atual <= total) {
     return { parcelaAtual: atual, totalParcelas: total };
   }
@@ -28,37 +26,77 @@ function extrairParcela(textoLinha) {
 
 function sugerirCategoria(descricao) {
   const d = descricao.toLowerCase();
-  if (/mercado|supermercado|atacadao|assa|padaria|acougue|hortifruti|ifood|99\s*food|mcdonald|burger|restaurante|lanche|cafe/.test(d)) {
+  if (/mercado|supermercado|atacadao|assa|padaria|acougue|hortifruti|ifood|99\s*food|mcdonald|burger|restaurante|lanche|cafe|cantina|bar|cervejaria|subway|esfih|akasa|san mich/.test(d)) {
     return 'Alimentação';
   }
-  if (/posto|combustivel|gasolina|etanol|diesel|uber|99|estacionamento|pedagio|sem parar|conectcar|rota|metro|onibus/.test(d)) {
+  if (/posto|combustivel|gasolina|etanol|diesel|uber|99|estacionamento|epar|pedagio|sem parar|conectcar|rota|metro|onibus/.test(d)) {
     return 'Transporte';
   }
-  if (/farmacia|drogaria|droga|hospital|clinica|medico|consulta|exame|laboratorio|saude/.test(d)) {
+  if (/farmacia|drogaria|droga|drogasil|pacheco|hospital|clinica|medico|consulta|exame|laboratorio|saude/.test(d)) {
     return 'Saúde';
   }
-  if (/amazon|mercado livre|shopee|magalu|kabum|apple|pichau|terabyte|eletronico|loja/.test(d)) {
+  if (/amazon|mercado livre|shopee|magalu|kabum|apple|pichau|terabyte|eletronico|loja|tik tok|tiktok/.test(d)) {
     return 'Compras / Eletrônicos';
   }
-  if (/netflix|spotify|disney|prime|hbo|steam|playstation|xbox|cinema|ingresso|show|bar/.test(d)) {
+  if (/netflix|spotify|disney|prime|hbo|steam|playstation|xbox|cinema|ingresso|show|easytick/.test(d)) {
     return 'Lazer';
   }
-  if (/aluguel|condominio|luz|energia|agua|gas|internet|vivo|claro|tim|oi/.test(d)) {
+  if (/aluguel|condominio|luz|energia|agua|gas|internet|vivo|claro|tim|oi|mat p construcao/.test(d)) {
     return 'Moradia';
   }
-  if (/corretora|xp|btg|nuinvest|tesouro|acao|fundo|previdencia|invest/.test(d)) {
+  if (/corretora|xp|btg|nuinvest|tesouro|acao|fundo|previdencia|invest|hotmart/.test(d)) {
     return 'Investimentos';
   }
   return 'Outros';
 }
 
-function linhaIgnoravel(linha) {
-  return /(pagamento efetuado|pgto\s+debito|saldo anterior|total da fatura|pagamento minimo|encargos|juros de mora|multa|iof|anuidade|credito de|estorno|limite disponivel|vencimento|fechamento)/i.test(
+function linhaForaDaFatura(linha) {
+  // Ignora limites, saques, taxas, encargos, resumos, totais e pagamentos
+  return /(saque|limite|disponivel|utilizado|rotativo|iof|encargos|juros|multa|anuidade|parcelamento\s*(de\s*fatura|facil)|pagamento\s*(efetuado|minimo|total)|pagto|saldo\s*anterior|total\s*(da\s*fatura|para|para\s*as\s*proximas)|cr[eé]ditos\s*\/?\s*pagamentos|vencimento|fechamento|cotacao|dolar|membership rewards|pontos livelo|central de atendimento|sac\b|ouvidoria)/i.test(
     linha
   );
 }
 
-function parseFaturaBradesco(textoBruto) {
+function parseValorMonetario(rawStr) {
+  if (!rawStr) return NaN;
+  const limpo = rawStr.trim();
+  // Ignora valores negativos ou com sinal de menos no final (estorno/pagamento)
+  if (limpo.startsWith('-') || /-\s*$/.test(limpo)) return NaN;
+
+  const semSinal = limpo.replace(/[+-]/g, '').trim();
+  if (semSinal.includes(',')) {
+    return parseFloat(semSinal.replace(/\./g, '').replace(',', '.'));
+  }
+  return parseFloat(semSinal);
+}
+
+function extrairDataEPartes(linha, anoPadrao) {
+  // Caso 1: Data no início da linha -> "22/10 NOZ GRILL ... 7,50" ou "$15/11$ ..."
+  let m = linha.match(/^\$?(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\$?\s+(.+)$/);
+  if (m) {
+    let ano = m[3] ? m[3] : anoPadrao;
+    if (ano.length === 2) ano = `20${ano}`;
+    return {
+      dataISO: `${ano}-${m[2]}-${m[1]}`,
+      corpo: m[4]
+    };
+  }
+
+  // Caso 2: Descrição antes e data no meio/fim -> "NOZ GRILL 23/10 ... 5,00" ou "EBN 04/11 ... 45.60"
+  m = linha.match(/^(.+?)\s+\$?(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\$?\s+(.*)$/);
+  if (m) {
+    let ano = m[4] ? m[4] : anoPadrao;
+    if (ano.length === 2) ano = `20${ano}`;
+    return {
+      dataISO: `${ano}-${m[3]}-${m[2]}`,
+      corpo: `${m[1]} ${m[5]}`.trim()
+    };
+  }
+
+  return null;
+}
+
+function parseFaturaGenerico(textoBruto) {
   const anoPadrao = detectarAnoFatura(textoBruto);
   const linhas = textoBruto
     .split(/\r?\n/)
@@ -68,45 +106,31 @@ function parseFaturaBradesco(textoBruto) {
   const itens = [];
 
   for (const linha of linhas) {
-    if (linhaIgnoravel(linha)) continue;
+    if (linhaForaDaFatura(linha)) continue;
 
-    // Procura data no início da linha: DD/MM ou DD/MM/AAAA
-    const matchData = linha.match(/^(\d{2})\/(\d{2})(?:\/(\d{2,4}))?\s+(.+)$/);
-    if (!matchData) continue;
-
-    const dia = matchData[1];
-    const mes = matchData[2];
-    let ano = matchData[3] ? matchData[3] : anoPadrao;
-    if (ano.length === 2) ano = `20${ano}`;
-
-    const resto = matchData[4];
-
-    // Procura valor monetário no final da linha (ex: 1.234,56 ou 89,90 ou -50,00)
-    // Ignora valores negativos (créditos/estornos)
-    const matchValor = resto.match(/(-?\d{1,3}(?:\.\d{3})*,\d{2})\s*$/);
+    // Procura valor no final da linha (ex: "7,50", "1.450,28", "45.60", ou "45,60 -")
+    const matchValor = linha.match(/(-?\d{1,3}(?:[.,]\d{3})*[.,]\d{2}(?:\s*-)?)\s*$/);
     if (!matchValor) continue;
 
-    const valorStr = matchValor[1];
-    if (valorStr.startsWith('-')) continue;
-
-    const valorNumerico = parseFloat(valorStr.replace(/\./g, '').replace(',', '.'));
+    const valorNumerico = parseValorMonetario(matchValor[1]);
     if (!Number.isFinite(valorNumerico) || valorNumerico <= 0) continue;
 
-    // Remove o valor do final para isolar descrição e possível parcela
-    const semValor = resto.slice(0, matchValor.index).trim();
-    const { parcelaAtual, totalParcelas } = extrairParcela(semValor);
+    const linhaSemValor = linha.slice(0, matchValor.index).trim();
+    const extraido = extrairDataEPartes(linhaSemValor, anoPadrao);
+    if (!extraido) continue;
 
-    // Remove trecho de parcela tipo "02/10" ou "PARC 02/10" da descrição limpa
-    const descricaoSemParcela = semValor
-      .replace(/\b(PARC\.?|PARCELA)?\s*\d{1,2}\s*\/\s*\d{1,2}\b/gi, '')
+    const { parcelaAtual, totalParcelas } = extrairParcela(extraido.corpo);
+
+    const descricaoSemParcela = extraido.corpo
+      .replace(/\b(PARC\.?|PARCELA)?\s*\d{1,2}\s*\/\s*\d{1,2}\b/gi, ' ')
       .trim();
 
-    const descricaoFinal = limparDescricao(descricaoSemParcela) || 'Compra Cartão Bradesco';
-    const dataISO = `${ano}-${mes.padStart(2, '0')}-${dia.padStart(2, '0')}`;
+    const descricaoFinal = limparDescricao(descricaoSemParcela);
+    if (!descricaoFinal) continue;
 
     itens.push({
       selecionado: true,
-      data: dataISO,
+      data: extraido.dataISO,
       descricao: descricaoFinal,
       valor: Number(valorNumerico.toFixed(2)),
       tipo: 'saida',
@@ -125,7 +149,6 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Método não permitido' });
   }
 
-  // Exige autenticação do usuário (mesmo padrão de /api/transacoes)
   const authHeader = req.headers.authorization || '';
   const token = authHeader.replace('Bearer ', '').trim();
   if (!token) {
@@ -138,7 +161,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Texto da fatura inválido ou vazio.' });
     }
 
-    const itens = parseFaturaBradesco(texto);
+    const itens = parseFaturaGenerico(texto);
     return res.status(200).json({ itens });
   } catch (err) {
     return res.status(500).json({ error: err.message || 'Erro ao processar fatura' });
